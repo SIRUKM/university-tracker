@@ -27,7 +27,12 @@ import {
   Sparkles,
   Snowflake,
   Sun,
+  Landmark,
+  Home,
+  ArrowRight,
+  AlertTriangle,
 } from "lucide-react";
+import { PARTNER_LINKS } from "../../config/affiliateLinks";
 
 const priorityConfig = {
   1: {
@@ -63,6 +68,14 @@ const DEFAULT_GERMAN_TASKS = [
   "Check module handbook & ECTS credit table",
   "Apply for Uni-Assist VPD (if required)",
   "Compile APS Certificate, IELTS/TOEFL & Transcripts",
+];
+
+const POST_ADMIT_GERMAN_TASKS = [
+  "Download Admission Letter (Zulassungsbescheid) & check offer deadline",
+  "Formally accept study offer on university portal",
+  "Open €11,904 Blocked Account & Statutory Health Insurance (Expatrio / Fintiba)",
+  "Book VFS Global / Embassy National Student Visa (Type D) appointment",
+  "Shortlist Anmeldung-eligible student housing (AmberStudent / Studentenwerk)",
 ];
 
 const getAppCompositeKey = (app) =>
@@ -307,6 +320,8 @@ export default function ApplicationCard({
   onRemove,
   isDraft = false,
   onCancelDraft,
+  hasHigherPriorityPending = false,
+  onOpenJourney,
 }) {
   const { isSignedIn, user } = useUser();
   const userEmail = user?.primaryEmailAddress?.emailAddress || null;
@@ -361,6 +376,10 @@ export default function ApplicationCard({
   const intakeBadge = getIntakeBadge(formData.intake);
   const isSummer = (formData.intake || "").toLowerCase().includes("summer");
   const isWinter = (formData.intake || "").toLowerCase().includes("winter");
+  const isAdmitted = formData.status === "Admitted";
+  const activeTaskPresets = isAdmitted
+    ? POST_ADMIT_GERMAN_TASKS
+    : DEFAULT_GERMAN_TASKS;
   const hasUnsavedChanges =
     isDraft || JSON.stringify(formData) !== JSON.stringify(app);
   const activeReminderLabel = reminderLabels[formData.reminderType];
@@ -436,23 +455,36 @@ export default function ApplicationCard({
     syncChecklistChanges(nextList);
   };
 
-  const handleAddAllPresets = () => {
+  const getMissingChecklistAdditions = (presets, excludeDismissed = false) => {
     const existingTexts = new Set(
       checklist.map((t) => t.text.trim().toLowerCase()),
     );
-    const available = DEFAULT_GERMAN_TASKS.filter(
-      (preset) =>
-        !dismissedPresets.includes(preset) &&
-        !existingTexts.has(preset.trim().toLowerCase()),
-    );
-    const additions = available.map((preset) => ({
-      id: crypto.randomUUID(),
-      text: preset,
-      completed: false,
-    }));
+    return presets
+      .filter(
+        (preset) =>
+          (!excludeDismissed || !dismissedPresets.includes(preset)) &&
+          !existingTexts.has(preset.trim().toLowerCase()),
+      )
+      .map((preset) => ({
+        id: crypto.randomUUID(),
+        text: preset,
+        completed: false,
+      }));
+  };
+
+  const handleAddAllPresets = () => {
+    const additions = getMissingChecklistAdditions(activeTaskPresets, true);
     if (additions.length > 0) {
       syncChecklistChanges([...checklist, ...additions]);
     }
+  };
+
+  const handleApplyPostAdmitChecklist = () => {
+    const additions = getMissingChecklistAdditions(POST_ADMIT_GERMAN_TASKS, false);
+    if (additions.length > 0) {
+      syncChecklistChanges([...checklist, ...additions]);
+    }
+    setShowChecklist(true);
   };
 
   const handleDismissPreset = (presetText) => {
@@ -1021,7 +1053,11 @@ export default function ApplicationCard({
             >
               <Sparkles className="h-3 w-3 text-amber-500" />
               <span>
-                {showPresets ? "Hide Suggestions" : "German App Presets"}
+                {showPresets
+                  ? "Hide Suggestions"
+                  : isAdmitted
+                  ? "Post-Admit Tasks"
+                  : "German App Presets"}
               </span>
               {showPresets ? (
                 <ChevronUp className="h-3 w-3 text-amber-800" />
@@ -1038,7 +1074,9 @@ export default function ApplicationCard({
                 <div className="flex items-center space-x-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-amber-600" />
                   <span className="text-xs font-bold text-amber-950 uppercase tracking-wide">
-                    Suggested German Application Tasks
+                    {isAdmitted
+                      ? "Suggested Post-Admit & Visa Tasks"
+                      : "Suggested German Application Tasks"}
                   </span>
                   <span className="text-[11px] text-amber-800">
                     (Pick items to add)
@@ -1046,7 +1084,7 @@ export default function ApplicationCard({
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  {DEFAULT_GERMAN_TASKS.some(
+                  {activeTaskPresets.some(
                     (p) =>
                       !dismissedPresets.includes(p) &&
                       !checklist.some(
@@ -1074,7 +1112,7 @@ export default function ApplicationCard({
                 </div>
               </div>
 
-              {DEFAULT_GERMAN_TASKS.filter((p) => !dismissedPresets.includes(p))
+              {activeTaskPresets.filter((p) => !dismissedPresets.includes(p))
                 .length === 0 ? (
                 <div className="flex items-center justify-between text-xs text-amber-800 py-1">
                   <span>All suggestions have been dismissed.</span>
@@ -1088,7 +1126,7 @@ export default function ApplicationCard({
                 </div>
               ) : (
                 <ul className="space-y-1.5">
-                  {DEFAULT_GERMAN_TASKS.filter(
+                  {activeTaskPresets.filter(
                     (p) => !dismissedPresets.includes(p),
                   ).map((preset) => {
                     const isAdded = checklist.some(
@@ -1224,6 +1262,106 @@ export default function ApplicationCard({
               <ChevronUp className="h-3.5 w-3.5 text-gray-500" />
               <span>Collapse</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent Post-Admit Guidance & Quick Actions */}
+      {!isDraft && isAdmitted && (
+        <div
+          className={`mt-3 p-3 sm:p-3.5 rounded-xl border space-y-2.5 ${
+            hasHigherPriorityPending
+              ? "bg-amber-50/75 border-amber-200 text-amber-950"
+              : "bg-emerald-50/75 border-emerald-200 text-emerald-950"
+          }`}
+        >
+          <div className="flex items-start space-x-2 text-xs leading-relaxed">
+            {hasHigherPriorityPending ? (
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+            ) : (
+              <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+            )}
+            <div>
+              <span className="font-bold">
+                {hasHigherPriorityPending
+                  ? `Admitted (Priority ${formData.priority}) — Higher-priority applications still pending:`
+                  : "Admitted — Recommended Next Actions:"}
+              </span>{" "}
+              <span className={hasHigherPriorityPending ? "text-amber-900" : "text-emerald-900"}>
+                {hasHigherPriorityPending
+                  ? "Check your offer acceptance deadline before committing, while starting your Blocked Account & VFS prep in parallel."
+                  : "Accept your seat on the portal, open your €11,904 Blocked Account, join the VFS Type D waitlist, and shortlist student housing."}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={handleApplyPostAdmitChecklist}
+              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-gray-50 text-gray-900 border border-gray-300 shadow-2xs transition-colors cursor-pointer"
+            >
+              <ListTodo className="h-3.5 w-3.5 text-emerald-600" />
+              <span>
+                {POST_ADMIT_GERMAN_TASKS.every((p) =>
+                  checklist.some(
+                    (t) => t.text.trim().toLowerCase() === p.trim().toLowerCase(),
+                  ),
+                )
+                  ? "View Post-Admit Checklist"
+                  : "+ Add Post-Admit Tasks"}
+              </span>
+            </button>
+
+            {onOpenJourney && (
+              <button
+                type="button"
+                onClick={() => onOpenJourney("p4")}
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-black hover:bg-gray-800 text-white transition-colors cursor-pointer"
+              >
+                <span>Phase 4 &amp; Visa Roadmap</span>
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
+
+            {PARTNER_LINKS.blockedAccounts[0] && (
+              <a
+                href={PARTNER_LINKS.blockedAccounts[0].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 transition-colors"
+              >
+                <Landmark className="h-3 w-3 text-emerald-600" />
+                <span>Expatrio Blocked Account</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+
+            {PARTNER_LINKS.blockedAccounts[1] && (
+              <a
+                href={PARTNER_LINKS.blockedAccounts[1].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 transition-colors"
+              >
+                <Landmark className="h-3 w-3 text-blue-600" />
+                <span>Fintiba (Code: unitracker)</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+
+            {PARTNER_LINKS.housing[0] && (
+              <a
+                href={PARTNER_LINKS.housing[0].url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 transition-colors"
+              >
+                <Home className="h-3 w-3 text-amber-600" />
+                <span>AmberStudent Housing</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
           </div>
         </div>
       )}

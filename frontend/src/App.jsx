@@ -766,6 +766,19 @@ export default function App() {
     });
   }, [applications, sortBy, statusFilter, intakeFilter]);
 
+  const hasHigherPriorityPending = (targetApp) => {
+    if (!targetApp) return false;
+    const targetPriority = Number(targetApp.priority || 1);
+    if (targetPriority <= 1) return false;
+    return applications.some(
+      (a) =>
+        a.id !== targetApp.id &&
+        Number(a.priority || 1) < targetPriority &&
+        a.status !== 'Admitted' &&
+        a.status !== 'Rejected'
+    );
+  };
+
   const filterTabs = ['All', 'Drafting', 'Submitted', 'VPD Pending', 'Admitted', 'Rejected'];
 
   return (
@@ -1021,6 +1034,8 @@ export default function App() {
                 app={app}
                 onSave={updateExistingApplication}
                 onRemove={removeApplication}
+                hasHigherPriorityPending={hasHigherPriorityPending(app)}
+                onOpenJourney={handleOpenJourney}
               />
             ))
           )}
@@ -1041,6 +1056,9 @@ export default function App() {
         isOpen={Boolean(celebrationApp)}
         onClose={() => setCelebrationApp(null)}
         app={celebrationApp}
+        hasHigherPriorityPending={hasHigherPriorityPending(celebrationApp)}
+        onOpenJourney={handleOpenJourney}
+        onOpenDeals={() => handleNavigate('deals')}
       />
 
       {/* Interactive Column Mapping & Import Preview Modal */}
